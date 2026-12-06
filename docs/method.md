@@ -287,6 +287,14 @@ both colors, stacking the lowest one is a canonical representative; the
 others remain available later (stack moves into the foundation commute, and
 what is safe is recoverable by §5.1's argument).
 
+**Directed correction (residual case 30):** the early return also deleted the
+already-C2-filtered `stack_pile`. It now keeps
+`swap_pair(sm >> 4) & free_slot & !dom_sm`, before deck dominance, while still
+selecting only the least redundant foundation move. The regression reaches
+encode `747143816`, pins StackPile mask `0xe0000000` and the `SP 8♠` rescue,
+and verifies raw/current Win, exact historical exhaustive Lose, and standard
+replay. The ≥3 least-only canonicalization itself remains unproven.
+
 ### 5.3 Deck dominance
 
 If the *last* card of the waste (the one the deal cycle ends on) can be
@@ -318,29 +326,41 @@ choice inside the pair is exactly the twin-swap equivalence), zeroes
 cards that can sit on the pair). This is the direct application of §4 as a
 dominance rule.
 
+**Directed correction (fully locked pair):** twin symmetry did not justify
+zeroing `stack_pile`; an independent unlocked redundant stacker exposes the
+error. The branch now retains the already-C2-filtered field.
+`tests/movegen_regressions.rs` verifies raw/current Win, exact historical
+exhaustive Lose, and conversion to a standard win. Both directed fixtures are
+physical full 52-card midgames, with no initial-deal reachability claim. The
+remaining C6 restrictions are still unproven.
+
 ### 5.6 The least-stack cascade
 
 When there are stackable non-revealing cards but no pair, only the lowest
 one (canonical twin) is kept, and:
 
-- `stack_pile` is restricted to lower-ranked, cross-colored suits filtered to
-  avoid creating a third unnecessary stackable of the same rank
-  (`triple_stackable` = cards that could *become* stackable next move);
+- `stack_pile` retains its base mask subject to `suit_filter` and
+  `triple_stackable` (cards that could *become* stackable next move); the
+  issue-#15 witness disproved the former `(least_stack - 1)` mask-index/rank
+  cutoff, so that cutoff is removed;
 - `deck_stack` is zeroed;
 - `free_slot` only unlocks new placements (onto the least card) when the
   opposite-color cards of the least card's rank are not themselves redundant
   (`(least << 2) & redundant_stack == 0` — `<< 2` is the same rank,
   opposite color).
 
-If neither color has an "unstackable" stackable suit (`suit_unstack` fails
-for one of the colors), the branch is more aggressive still: `stack_pile`,
-`deck_stack` *and* `free_slot` are all zeroed, leaving only the least stack —
-the "double card color" case (src/state.rs:282-285).
+In the "double card color" case (`suit_unstack` fails for one color), only
+`deck_stack` and `free_slot` are zeroed. That tail formerly zeroed
+`stack_pile` too; issue #15's raw-legal `SP J♣` witness disproved this second
+omission, so it now retains the already-C2-filtered field as well. The cutoff
+and double-color fixes, including winning default-solver replays, are pinned
+in `tests/issue15.rs`.
 
-The in-code comments (src/state.rs:222-286) narrate the intent: prevent
-making "double same color", which would in turn create three unnecessary
-stackables. TODO(vuong): the full informal argument for this cascade —
-it is the most intricate dominance in the file.
+The in-code comments narrate the intent: prevent making "double same color",
+which would in turn create three unnecessary stackables. The surviving
+`suit_filter`, `triple_stackable`, least-only selection, and double-color
+restrictions remain unproven; these two regressions repair omissions, not the
+whole C7 cascade.
 
 ### 5.7 King and empty-pile rules
 
@@ -359,7 +379,11 @@ for cutting the state graph down to "a DAG modulo 2-cycles".
 ### 6.1 CyclePruner
 
 Remove the immediate reverse of the last move (breaks all 2-cycles — the
-`PileStack`/`StackPile` flip-flops).
+`PileStack`/`StackPile` flip-flops). This is the only pruner used by
+`solver::solve`/`solve_with_tracking`. Issue #15 falsified the additional
+rules below, so `FullPruner` is now explicit opt-in through `solve_risky`,
+`solve_risky_with_tracking`, or `lonecli solve --risky`: faster where valid,
+but not a default source of `Unsolvable` verdicts.
 
 ### 6.2 After a pile-emptying reveal
 
@@ -413,7 +437,8 @@ and the open residues — are written out in
 
 `traverse` (src/traverse.rs) is a shared recursive DFS: visit, insert into
 the transposition table (skip if already present — insert-once), generate
-dominance-filtered moves, prune with the path pruner, recurse, undo. Callbacks
+dominance-filtered moves, apply the configured pruner (`CyclePruner` by
+default), recurse, undo. Callbacks
 implement: the solver (history + stats + termination, src/solver.rs), the
 graph builder (edge list, src/graph.rs), the hop candidate enumerator, and
 the path finder. Everything in the hot path is stack-allocated
