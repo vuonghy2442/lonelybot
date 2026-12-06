@@ -198,9 +198,19 @@ impl Solitaire {
         let redundant_stack = pile_stack & !locked;
         let least_stack = redundant_stack.isolate_lowest_one();
 
+        // free slot will compute the empty position that a card can be put into (can be king)
+        let free_slot = {
+            // counting how many piles are occupied (having a top card/being a king card)
+            let free_pile = self.get_extended_top_mask().count_ones() < u32::from(N_PILES);
+            let king_mask = if free_pile { KING_MASK } else { 0 };
+            (bm >> 4) | king_mask
+        };
+
         if DOMINANCE && redundant_stack.count_ones() >= 3 {
             return MoveMask {
                 pile_stack: least_stack,
+                // Pending stacks do not make worry-backs dispensable.
+                stack_pile: swap_pair(sm >> 4) & free_slot & !dom_sm,
                 ..Default::default()
             };
         }
@@ -215,14 +225,6 @@ impl Solitaire {
                 ..Default::default()
             };
         }
-
-        // free slot will compute the empty position that a card can be put into (can be king)
-        let free_slot = {
-            // counting how many piles are occupied (having a top card/being a king card)
-            let free_pile = self.get_extended_top_mask().count_ones() < u32::from(N_PILES);
-            let king_mask = if free_pile { KING_MASK } else { 0 };
-            (bm >> 4) | king_mask
-        };
 
         // compute which card can be move to pile from stack (without being immediately move back ``!dom_sm``)
         let stack_pile = swap_pair(sm >> 4) & free_slot & !dom_sm;
@@ -244,7 +246,8 @@ impl Solitaire {
             // only stack to the least lexicographically card (or 2 cards if same color)
             // do not use the deck stack when have unnecessary stackable cards
             let rm = paired_stack * 0b11;
-            (0, rm, 0, rm >> 4)
+            // Twin symmetry does not justify deleting worry-back landing pads.
+            (stack_pile, rm, 0, rm >> 4)
         } else {
             // getting the stackable stuff when unstack the lowest one :)
             let least = least_stack | (least_stack >> 1);
@@ -279,8 +282,8 @@ impl Solitaire {
                     | if suit_unstack[3] { SUIT_MASK[2] } else { 0 });
 
                 (
-                    // the new stacked card should be decreasing :)
-                    stack_pile & suit_filter & (least_stack - 1) & !triple_stackable,
+                    // A winning line can need a worry-back above the pending card.
+                    stack_pile & suit_filter & !triple_stackable,
                     least_stack,
                     0,
                     // only unlocking new stuff when doesn't have both color in the same rank
@@ -291,8 +294,8 @@ impl Solitaire {
                     },
                 )
             } else {
-                // double card color
-                (0, least_stack, 0, 0)
+                // Pending cards spanning both colors can still require a worry-back.
+                (stack_pile, least_stack, 0, 0)
             }
         };
 

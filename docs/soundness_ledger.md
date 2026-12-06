@@ -64,17 +64,26 @@ column records that.
 |---|---|---|---|---|---|
 | C1 | Forced safe stack (5.1) — Keller's rule, opp ≥ r−1, twin ≥ r−2 | Blake & Gent App. B.1 (standard game); channels A/B decomposition in interaction doc §4 | [P] external; [~] effective here until ported | B-theorem (port bridge, no_pile §8) | port via B4 + set abstraction |
 | C2 | Worry-back ban (5.4), incl. compatibility with C1 | Blake & Gent §5.4.1 + Thm. 5 (standard game) | [P] external; [~] effective | C1, B | same port |
-| C3 | ≥3 redundant stackables → lowest only (5.2) | interaction doc Table 1: reduces to C1+C2 + stack-stack commutation | [~] | C1, C2, A4 | writeup, then Lean |
+| C3 | ≥3 redundant stackables → lowest only (5.2) | Residual case 30 falsified the early return's deletion of `stack_pile`: raw/current search wins but the exact historical omission loses exhaustively. The branch now retains the C2-filtered field, ahead of deck dominance; `tests/movegen_regressions.rs` also pins the required `SP 8♠` and standard replay | [ ] whole rule; deleted-exit repair regression-tested | C1, C2, A4 | prove the remaining least-only canonicalization; C1's safe-stack argument does not cover this unsafe trigger |
 | C4 | Deck dominance, draw-1 (5.3 partial) | published stock≈reserve exception (B&G §5.4.1) | [P] external; [~] effective | B | same port |
 | C5 | Deck dominance, draw ≥ 2 (`is_pure` last card) | two-sentence purity sketch (method §5.3); exceeds a published warning | [ ] | — | the writeup owed (TODO), then differential test |
-| C6 | Twin-pair collapse (5.5) | T-equivalence + free_slot = placements onto the pair (L1); dropped KING_MASK rescued by drain-safes-first | [~] (T survives; drain-safes ⟂) | A4, E2 | T proof (shared spine); the drain-safes rescue dies with the D-layer — Phase 2 must re-derive the king exemption inside the accommodation solver |
-| C7 | Least-stack cascade (5.6) | intent comments only (src/state.rs:222-286) | [ ] | A4, C3 | the TODO(vuong) writeup — the least-argued rule left |
+| C6 | Twin-pair collapse (5.5) | T-equivalence + free_slot = placements onto the pair (L1); a fully locked pair with an independent redundant stacker falsified zeroing `stack_pile`. The correction keeps the C2-filtered field; raw/current Win, exact historical exhaustive Lose, and standard replay are pinned in `tests/movegen_regressions.rs` | [~] whole branch remains open; deletion repaired | A4, E2 | prove the remaining twin/free-slot/deck restrictions independently |
+| C7 | Least-stack cascade (5.6) — **partially refuted** | Issue #15 falsified `(least_stack - 1)` and the double-color tail's zeroing of `stack_pile`; both are removed and pinned in `tests/issue15.rs` | [ ] surviving rule; two omissions repaired | A4, C3 | `suit_filter`, `triple_stackable`, least-only selection and related cascade restrictions remain unproven |
 | C8 | King / empty-pile rules (5.7) | = B3 + the free_slot king gate | [x] | B3 | — |
+
+The directed C3/C6 fixtures are physically representable full 52-card
+midgames; they do not assert reachability from a particular initial deal.
 
 ## D. The pruners (method.md §6, last_draw_rules.md)
 
 Row IDs D1–D5 here are pruner rules — **not** the deck-offset lemmas D1–D3
 of last_draw_rules.md; cross-references always name their doc.
+
+Issue #15 independently falsified the additional `FullPruner` path rules.
+`solver::solve`/`solve_with_tracking` therefore use only D1 by default;
+`solve_risky`/`solve_risky_with_tracking` and `lonecli solve --risky` retain
+D1–D5 as the explicit faster, known-risk option. This does not certify the
+separate C3/C6/C7 dominance rules.
 
 | # | Claim | Argued in | Tier | Depends on | Closed by |
 |---|---|---|---|---|---|
